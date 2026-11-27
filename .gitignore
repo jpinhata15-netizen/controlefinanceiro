@@ -1,0 +1,11 @@
+.env
+.env.local
+.env*.local
+.vercel
+node_modules
+__pycache__
+*.pyc
+*.xlsx
+.DS_Store
+Thumbs.db
+

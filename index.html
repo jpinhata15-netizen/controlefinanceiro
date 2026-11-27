@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FinançaPro — Inteligência Financeira Pessoal</title>
+  <meta name="description" content="Plataforma de controle financeiro pessoal com entradas, despesas rápidas, gráficos mensais, dicas de economia e previsor de gastos com IA." />
+  <meta name="theme-color" content="#060913" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FinançaPro" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Startup Ambient Background (Mesh Aurora + Subtle Architectural Grid) -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar" aria-label="Navegação principal">
+      <div class="brand">
+        <div class="brand-mark">
+          <img src="./icons/icon.svg" alt="FinançaPro" class="brand-logo" />
+        </div>
+        <div>
+          <div class="brand-name">FinançaPro</div>
+          <div class="brand-sub">Personal Finance OS</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="dashboard">
+          <span class="nav-icon" data-ico="dashboard"></span>
+          <span>Visão Geral</span>
+        </button>
+        <button class="nav-item" data-tab="analytics">
+          <span class="nav-icon" data-ico="analytics"></span>
+          <span>Análises &amp; Dicas</span>
+        </button>
+        <button class="nav-item" data-tab="forecast">
+          <span class="nav-icon" data-ico="ai"></span>
+          <span>Previsor IA</span>
+          <span class="nav-pill">AI</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-icon" data-ico="settings"></span>
+          <span>Ajustes &amp; Backup</span>
+        </button>
+      </nav>
+
+      <!-- Cumulative Net Worth mini-card in sidebar -->
+      <div class="sidebar-vault">
+        <div class="vault-head">
+          <span data-ico="database"></span>
+          <span>Histórico Acumulado</span>
+        </div>
+        <div class="vault-val" id="sidebarCumulative">R$ 0,00</div>
+        <div class="vault-sub" id="sidebarMonthsSaved">0 meses salvos</div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="btnInstallDesktop" class="btn btn-outline btn-full hidden">
+          <span data-ico="smartphone"></span> Instalar App (PWA)
+        </button>
+        <div class="connection-pill" id="connectionPill">
+          <span class="status-dot online"></span>
+          <span id="connectionText">Online • Dados locais seguros</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-brand">
+            <img src="./icons/icon.svg" alt="FinançaPro" class="brand-logo-sm" />
+            <span>FinançaPro</span>
+          </div>
+          <div class="month-switcher" aria-label="Selecionar mês">
+            <button id="btnPrevMonth" class="icon-btn" title="Mês anterior" data-ico="chevronLeft"></button>
+            <span id="currentMonthLabel" class="month-label">Novembro 2026</span>
+            <button id="btnNextMonth" class="icon-btn" title="Próximo mês" data-ico="chevronRight"></button>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="btnTopSync" class="sync-pill" title="Sincronização em nuvem (Turso)">
+            <span class="sync-dot" id="topSyncDot"></span>
+            <span class="hide-sm" id="topSyncText">Local</span>
+          </button>
+          <button id="btnQuickIncome" class="btn btn-income">
+            <span data-ico="plus"></span> <span class="hide-sm">Entrada</span>
+          </button>
+          <button id="btnQuickExpense" class="btn btn-expense">
+            <span data-ico="minus"></span> <span class="hide-sm">Despesa</span>
+          </button>
+          <button id="btnThemeToggle" class="icon-btn" title="Alternar tema claro/escuro" aria-label="Alternar tema"></button>
+        </div>
+      </header>
+
+      <!-- Sample data banner -->
+      <div id="sampleBanner" class="banner banner-info hidden">
+        <div class="banner-text">
+          <span class="banner-ico" data-ico="ai"></span>
+          <span>Você está visualizando <strong>dados de exemplo</strong> para testar gráficos e o Previsor IA.</span>
+        </div>
+        <button id="btnClearSample" class="btn btn-sm btn-outline">Começar do zero</button>
+      </div>
+
+      <!-- Recurring Rollover Banner (appears when moving to a new month with uncopied fixed bills) -->
+      <div id="recurringBanner" class="banner banner-accent hidden">
+        <div class="banner-text">
+          <span class="banner-ico" data-ico="repeat"></span>
+          <span id="recurringBannerText">Encontramos contas fixas do mês anterior.</span>
+        </div>
+        <button id="btnCopyRecurring" class="btn btn-sm btn-primary">Repetir contas fixas</button>
+      </div>
+
+      <!-- TAB 1: DASHBOARD -->
+      <main id="tab-dashboard" class="tab-panel active">
+        <!-- Hero Startup Header Strip -->
+        <section class="hero-strip">
+          <div>
+            <div class="eyebrow">PAINEL FINANCEIRO</div>
+            <h1 class="hero-title" id="heroMonthTitle">Resumo de Novembro 2026</h1>
+          </div>
+          <div class="hero-cumulative">
+            <span class="hc-label">Saldo Acumulado (Histórico)</span>
+            <strong class="hc-value" id="heroCumulativeVal">R$ 0,00</strong>
+          </div>
+        </section>
+
+        <!-- KPI Grid -->
+        <section class="kpi-grid">
+          <article class="kpi-card kpi-income">
+            <div class="kpi-top">
+              <span class="kpi-ico income" data-ico="arrowUpRight"></span>
+              <span class="kpi-badge income">Receitas</span>
+            </div>
+            <div class="kpi-label">Entradas do Mês</div>
+            <div class="kpi-value" id="kpiIncome">R$ 0,00</div>
+            <div class="kpi-sub" id="kpiIncomeSub">Recebido: R$ 0,00</div>
+          </article>
+
+          <article class="kpi-card kpi-expense">
+            <div class="kpi-top">
+              <span class="kpi-ico expense" data-ico="arrowDownRight"></span>
+              <span class="kpi-badge expense" id="kpiSpentPctBadge">0% da renda</span>
+            </div>
+            <div class="kpi-label">Saídas do Mês</div>
+            <div class="kpi-value" id="kpiExpense">R$ 0,00</div>
+            <div class="kpi-sub" id="kpiExpenseSub">Pendente: R$ 0,00</div>
+          </article>
+
+          <article class="kpi-card kpi-balance">
+            <div class="kpi-top">
+              <span class="kpi-ico accent" data-ico="wallet"></span>
+              <span class="kpi-badge neutral" id="kpiSavingsBadge">0% poupado</span>
+            </div>
+            <div class="kpi-label">Saldo do Mês</div>
+            <div class="kpi-value" id="kpiBalance">R$ 0,00</div>
+            <div class="kpi-sub" id="kpiBalanceSub">Meta de economia: 20%</div>
+          </article>
+
+          <article class="kpi-card kpi-ai">
+            <div class="kpi-top">
+              <span class="kpi-ico ai" data-ico="ai"></span>
+              <span class="kpi-badge ai" id="kpiAiTrendBadge">Estável</span>
+            </div>
+            <div class="kpi-label">Previsão IA (Próx. Mês)</div>
+            <div class="kpi-value" id="kpiAiForecast">R$ 0,00</div>
+            <div class="kpi-sub">
+              <button class="link-btn" data-goto="forecast">Abrir previsor completo →</button>
+            </div>
+          </article>
+        </section>
+
+        <!-- Quick-click Expense Categories -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Lançamento Rápido de Despesa</h2>
+              <p class="card-sub">Clique em uma categoria para registrar um gasto instantaneamente</p>
+            </div>
+            <button class="btn btn-sm btn-outline" id="btnAddIncomeChip">
+              <span data-ico="plus"></span> Nova Entrada
+            </button>
+          </div>
+          <div id="quickCategoryGrid" class="quick-chip-grid"></div>
+        </section>
+
+        <!-- Monthly Flow Chart -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Fluxo Mensal — Entradas vs Saídas</h2>
+              <p class="card-sub">Histórico contínuo dos últimos 6 meses com curva de saldo líquido</p>
+            </div>
+            <div class="chart-legend">
+              <span><i class="dot" style="background:#10b981"></i>Entradas</span>
+              <span><i class="dot" style="background:#f43f5e"></i>Saídas</span>
+              <span><i class="dot" style="background:#38bdf8"></i>Saldo</span>
+            </div>
+          </div>
+          <div class="chart-box chart-box-lg">
+            <canvas id="monthlyFlowCanvas"></canvas>
+            <div id="monthlyFlowTooltip" class="chart-tooltip"></div>
+          </div>
+        </section>
+
+        <!-- Transactions List -->
+        <section class="card">
+          <div class="card-header wrap">
+            <div>
+              <h2 class="card-title">Lançamentos do Mês</h2>
+              <p class="card-sub" id="txCountLabel">0 registros</p>
+            </div>
+            <div class="tx-filters">
+              <input type="search" id="txSearch" class="input input-sm" placeholder="Buscar descrição..." />
+              <select id="txTypeFilter" class="input input-sm">
+                <option value="all">Todos</option>
+                <option value="expense">Somente Saídas</option>
+                <option value="income">Somente Entradas</option>
+                <option value="pending">Pendentes</option>
+              </select>
+              <select id="txCatFilter" class="input input-sm">
+                <option value="all">Todas Categorias</option>
+              </select>
+            </div>
+          </div>
+          <div id="txList" class="tx-list"></div>
+        </section>
+      </main>
+
+      <!-- TAB 2: ANALYTICS & SAVINGS TIPS -->
+      <main id="tab-analytics" class="tab-panel">
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Distribuição por Categoria</h2>
+                <p class="card-sub">Passe o mouse ou clique em uma fatia para filtrar os lançamentos</p>
+              </div>
+            </div>
+            <div class="chart-box chart-box-donut">
+              <canvas id="categoryDonutCanvas"></canvas>
+            </div>
+          </section>
+
+          <section class="card health-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Saúde Financeira &amp; Potencial de Economia</h2>
+                <p class="card-sub">Diagnóstico automático baseado no seu orçamento do mês</p>
+              </div>
+            </div>
+            <div class="health-body">
+              <div class="score-ring" id="healthScoreRing">
+                <div class="score-inner">
+                  <span class="score-num" id="healthScoreNum">82</span>
+                  <span class="score-label" id="healthScoreLabel">Saudável</span>
+                </div>
+              </div>
+              <div class="health-metrics">
+                <div class="hm-row">
+                  <span>Economia potencial estimada</span>
+                  <strong class="text-income" id="potentialMonthlySave">R$ 0,00 / mês</strong>
+                </div>
+                <div class="hm-row">
+                  <span>Impacto acumulado em 12 meses</span>
+                  <strong class="text-accent" id="potentialYearlySave">R$ 0,00 / ano</strong>
+                </div>
+                <div class="hm-row">
+                  <span>Taxa de quitação das contas</span>
+                  <strong id="paidRateText">0%</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Detalhamento por Categoria</h2>
+              <p class="card-sub">Participação no orçamento comparada à referência saudável</p>
+            </div>
+          </div>
+          <div id="categoryBreakdownList" class="breakdown-list"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div class="title-with-ico">
+              <span class="section-ico accent" data-ico="lightbulb"></span>
+              <div>
+                <h2 class="card-title">Dicas Inteligentes para Economizar</h2>
+                <p class="card-sub">Recomendações práticas calculadas a partir dos seus maiores gastos</p>
+              </div>
+            </div>
+          </div>
+          <div id="savingsTipsGrid" class="tips-grid"></div>
+        </section>
+      </main>
+
+      <!-- TAB 3: AI SPENDING FORECASTER -->
+      <main id="tab-forecast" class="tab-panel">
+        <section class="kpi-grid">
+          <article class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-ico accent" data-ico="clock"></span>
+              <span class="kpi-badge neutral">Ritmo Atual</span>
+            </div>
+            <div class="kpi-label">Fechamento Previsto (Mês)</div>
+            <div class="kpi-value" id="fcCurrentProjected">R$ 0,00</div>
+            <div class="kpi-sub">Separa fixas de variáveis</div>
+          </article>
+
+          <article class="kpi-card kpi-ai">
+            <div class="kpi-top">
+              <span class="kpi-ico ai" data-ico="ai"></span>
+              <span class="kpi-badge ai" id="fcTrendBadge">0%</span>
+            </div>
+            <div class="kpi-label">Previsão Próximo Mês</div>
+            <div class="kpi-value" id="fcNextMonth">R$ 0,00</div>
+            <div class="kpi-sub" id="fcNextRange">Faixa: R$ 0 – R$ 0</div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-ico income" data-ico="wallet"></span>
+              <span class="kpi-badge income">Estimado</span>
+            </div>
+            <div class="kpi-label">Saldo Projetado (Próx. Mês)</div>
+            <div class="kpi-value" id="fcProjectedBalance">R$ 0,00</div>
+            <div class="kpi-sub">Baseado na sua renda média</div>
+          </article>
+
+          <article class="kpi-card">
+            <div class="kpi-top">
+              <span class="kpi-ico accent" data-ico="shieldCheck"></span>
+              <span class="kpi-badge neutral" id="fcHistoryBadge">0 meses</span>
+            </div>
+            <div class="kpi-label">Confiança do Modelo</div>
+            <div class="kpi-value" id="fcConfidence">0%</div>
+            <div class="kpi-sub">Melhora a cada mês salvo</div>
+          </article>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <div class="title-with-ico">
+              <span class="section-ico ai" data-ico="ai"></span>
+              <div>
+                <h2 class="card-title">Previsor de Gastos Mensais (Próximos 3 Meses)</h2>
+                <p class="card-sub">Regressão ponderada, detecção de tendência e banda de confiança</p>
+              </div>
+            </div>
+            <div class="chart-legend">
+              <span><i class="dot" style="background:#06b6d4"></i>Realizado</span>
+              <span><i class="dot" style="background:#a78bfa"></i>Previsão IA</span>
+            </div>
+          </div>
+          <div class="chart-box chart-box-lg">
+            <canvas id="forecastCanvas"></canvas>
+            <div id="forecastTooltip" class="chart-tooltip"></div>
+          </div>
+        </section>
+
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-header">
+              <div class="title-with-ico">
+                <span class="section-ico income" data-ico="target"></span>
+                <div>
+                  <h2 class="card-title">Simulador "E se eu cortar gastos?"</h2>
+                  <p class="card-sub">Simule redução em gastos variáveis (Cartão, Alimentação, Lazer, Pessoais)</p>
+                </div>
+              </div>
+            </div>
+            <div class="sim-box">
+              <div class="sim-slider-row">
+                <label for="simCutRange">Redução nos gastos variáveis:</label>
+                <strong id="simCutPctLabel" class="text-accent">15%</strong>
+              </div>
+              <input type="range" id="simCutRange" min="5" max="40" step="5" value="15" class="range-slider" />
+              <div class="sim-results">
+                <div class="sim-stat">
+                  <span>Economia mensal</span>
+                  <strong class="text-income" id="simMonthlyOut">R$ 0,00</strong>
+                </div>
+                <div class="sim-stat">
+                  <span>Em 12 meses</span>
+                  <strong class="text-income" id="simYearlyOut">R$ 0,00</strong>
+                </div>
+                <div class="sim-stat">
+                  <span>A 100% CDI (1 ano)</span>
+                  <strong class="text-accent" id="simCdiOut">R$ 0,00</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card gemini-card">
+            <div class="card-header">
+              <div class="title-with-ico">
+                <span class="section-ico ai" data-ico="ai"></span>
+                <div>
+                  <h2 class="card-title">Consultor IA Avançado (Gemini)</h2>
+                  <p class="card-sub">Análise generativa sob medida além do motor estatístico offline</p>
+                </div>
+              </div>
+              <button id="btnRunGemini" class="btn btn-ai btn-sm">Gerar Análise IA</button>
+            </div>
+            <div id="geminiOutput" class="gemini-output">
+              <p class="muted">
+                O <strong>Previsor IA local</strong> já funciona 100% offline usando regressão ponderada e histórico mensal.<br /><br />
+                Se desejar também uma consultoria escrita pelo <strong>Google Gemini</strong>, informe sua API Key em <em>Ajustes &amp; Backup</em> e clique em <strong>Gerar Análise IA</strong>.
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Previsão por Categoria</h2>
+              <p class="card-sub">Média histórica vs mês atual e projeção para o próximo mês</p>
+            </div>
+          </div>
+          <div id="categoryForecastList" class="fc-cat-list"></div>
+        </section>
+      </main>
+
+      <!-- TAB 4: SETTINGS & BACKUP -->
+      <main id="tab-settings" class="tab-panel">
+        <!-- Turso Cloud Sync Card -->
+        <section class="card turso-card">
+          <div class="card-header wrap">
+            <div class="title-with-ico">
+              <span class="section-ico income" data-ico="database"></span>
+              <div>
+                <h2 class="card-title">Sincronização Automática na Nuvem (Turso)</h2>
+                <p class="card-sub">Sincronize automaticamente entre computador e celular — sem precisar fazer backup manual</p>
+              </div>
+            </div>
+            <span class="kpi-badge neutral" id="tursoBadge">Desconectado</span>
+          </div>
+
+          <!-- Shown automatically when hosted on Vercel with env vars -->
+          <div id="vercelProxyBox" class="storage-status hidden">
+            <span class="section-ico income" data-ico="shieldCheck"></span>
+            <div style="flex:1">
+              <strong>Conectado via Variáveis de Ambiente da Vercel</strong>
+              <p class="muted" style="font-size:12px">Seu token do Turso está protegido no servidor e nunca é exposto no navegador.</p>
+            </div>
+            <div class="turso-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btnVercelSyncNow">Sincronizar Agora</button>
+              <button type="button" class="btn btn-outline btn-sm hidden" id="btnOpenPinModal">Alterar PIN</button>
+            </div>
+          </div>
+
+          <form id="tursoForm" class="form-stack">
+            <div class="form-row-2">
+              <label class="field">
+                <span>URL do Banco Turso</span>
+                <input type="text" id="setTursoUrl" class="input" placeholder="libsql://seu-banco-usuario.turso.io" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>Auth Token do Turso</span>
+                <input type="password" id="setTursoToken" class="input" placeholder="eyJhbGci..." autocomplete="off" />
+              </label>
+            </div>
+            <div class="turso-actions">
+              <button type="submit" class="btn btn-primary" id="btnConnectTurso">
+                <span data-ico="refresh"></span> Conectar e Sincronizar
+              </button>
+              <button type="button" class="btn btn-outline hidden" id="btnSyncNowTurso">
+                Sincronizar Agora
+              </button>
+              <button type="button" class="btn btn-ghost hidden" id="btnDisconnectTurso">
+                Desconectar
+              </button>
+            </div>
+          </form>
+
+          <div class="pwa-tip" style="margin-top:14px">
+            <strong>Como conectar em 1 minuto:</strong> No painel do <strong>Turso</strong> (ou CLI), crie/abra seu banco, copie a <strong>Database URL</strong> (<code>libsql://...</code>) e gere um <strong>Auth Token</strong>. As tabelas são criadas automaticamente na primeira conexão — basta colar os mesmos dados no PC e no celular!
+          </div>
+        </section>
+
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Metas &amp; Preferências</h2>
+                <p class="card-sub">Personalize suas metas financeiras e a integração opcional com IA</p>
+              </div>
+            </div>
+            <form id="settingsForm" class="form-stack">
+              <label class="field">
+                <span>Meta de economia mensal (% da renda)</span>
+                <input type="number" id="setSavingsGoal" class="input" min="5" max="80" step="1" />
+              </label>
+              <label class="field">
+                <span>Teto mensal de despesas (R$)</span>
+                <input type="number" id="setExpenseLimit" class="input" min="0" step="50" />
+              </label>
+              <label class="field">
+                <span>Chave API Google Gemini (opcional — salva apenas no seu dispositivo)</span>
+                <input type="password" id="setGeminiKey" class="input" placeholder="AIza..." autocomplete="off" />
+              </label>
+              <button type="submit" class="btn btn-primary">Salvar Configurações</button>
+            </form>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Persistência, Backup &amp; App (PWA)</h2>
+                <p class="card-sub">Armazenamento duplo automático (IndexedDB + LocalStorage) mês a mês</p>
+              </div>
+            </div>
+
+            <div class="storage-status">
+              <span class="section-ico income" data-ico="shieldCheck"></span>
+              <div>
+                <strong>Salvamento contínuo ativo</strong>
+                <p class="muted" style="font-size:12px">Todos os meses ficam gravados automaticamente no seu dispositivo e podem ser exportados a qualquer momento.</p>
+              </div>
+            </div>
+
+            <div class="settings-actions">
+              <button id="btnInstallSettings" class="btn btn-primary hidden">
+                <span data-ico="smartphone"></span> Instalar no Celular / PC
+              </button>
+              <button id="btnExportCSV" class="btn btn-outline">
+                <span data-ico="fileSpreadsheet"></span> Exportar Planilha (CSV / Excel)
+              </button>
+              <button id="btnExportJSON" class="btn btn-outline">
+                <span data-ico="download"></span> Baixar Backup Completo (JSON)
+              </button>
+              <label class="btn btn-outline file-btn">
+                <span data-ico="upload"></span> Restaurar Backup (JSON)
+                <input type="file" id="inputImportJSON" accept=".json,application/json" hidden />
+              </label>
+              <hr class="divider" />
+              <button id="btnLoadSample" class="btn btn-ghost">Carregar Dados de Exemplo</button>
+              <button id="btnClearAll" class="btn btn-danger-outline">
+                <span data-ico="trash"></span> Limpar Todos os Lançamentos
+              </button>
+            </div>
+            <div class="pwa-tip">
+              <strong>Como usar como app no celular:</strong><br />
+              • <strong>Android (Chrome):</strong> Abra o site, toque no menu ⋮ e em <em>"Instalar aplicativo"</em>.<br />
+              • <strong>iPhone (Safari):</strong> Toque em Compartilhar e em <em>"Adicionar à Tela de Início"</em>.
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Navegação mobile">
+      <button class="bnav-item active" data-tab="dashboard">
+        <span data-ico="dashboard"></span><small>Início</small>
+      </button>
+      <button class="bnav-item" data-tab="analytics">
+        <span data-ico="analytics"></span><small>Análises</small>
+      </button>
+      <button class="bnav-fab" id="btnMobileFab" aria-label="Novo lançamento" data-ico="plus"></button>
+      <button class="bnav-item" data-tab="forecast">
+        <span data-ico="ai"></span><small>Previsor IA</small>
+      </button>
+      <button class="bnav-item" data-tab="settings">
+        <span data-ico="settings"></span><small>Ajustes</small>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Add / Edit Transaction Modal -->
+  <div id="txModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalTitle">Novo Lançamento</h3>
+        <button id="btnCloseModal" class="icon-btn" aria-label="Fechar" data-ico="close"></button>
+      </div>
+
+      <form id="txForm" class="form-stack">
+        <input type="hidden" id="txId" />
+
+        <div class="type-toggle">
+          <button type="button" class="type-btn active expense" data-type="expense">Despesa (Saída)</button>
+          <button type="button" class="type-btn income" data-type="income">Entrada (Receita)</button>
+        </div>
+
+        <div class="field">
+          <span>Escolha a categoria</span>
+          <div id="modalCategoryPicker" class="cat-picker"></div>
+        </div>
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>Valor (R$)</span>
+            <input type="number" id="txAmount" class="input input-lg" step="0.01" min="0.01" placeholder="0,00" required />
+          </label>
+          <label class="field">
+            <span>Data</span>
+            <input type="date" id="txDate" class="input input-lg" required />
+          </label>
+        </div>
+
+        <label class="field">
+          <span id="txDescLabel">Descrição</span>
+          <input type="text" id="txDescription" class="input" placeholder="Ex: Supermercado, Internet Fibra..." required />
+        </label>
+
+        <div class="field">
+          <span>Forma de pagamento / recebimento</span>
+          <div id="paymentMethodPicker" class="pill-picker"></div>
+        </div>
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>Situação</span>
+            <select id="txStatus" class="input">
+              <option value="paid">Pago / Recebido</option>
+              <option value="pending">Pendente / A Receber</option>
+            </select>
+          </label>
+          <label class="checkbox-card">
+            <input type="checkbox" id="txRecurring" />
+            <span>Conta fixa mensal<br /><small>Repete fácil no próximo mês</small></span>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Observações (opcional)</span>
+          <input type="text" id="txNotes" class="input" placeholder="Ex: Parcela 2/6, vencimento dia 15..." />
+        </label>
+
+        <div class="modal-actions">
+          <button type="button" id="btnCancelModal" class="btn btn-ghost">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btnSaveTx">Salvar Lançamento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PIN Unlock Modal (when APP_ACCESS_PIN is configured on Vercel) -->
+  <div id="pinModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+    <div class="modal-card" style="max-width:400px">
+      <div class="modal-header">
+        <h3 id="pinModalTitle">PIN de Acesso — Nuvem</h3>
+        <button id="btnClosePinModal" class="icon-btn" aria-label="Fechar" data-ico="close"></button>
+      </div>
+      <form id="pinForm" class="form-stack">
+        <p class="muted" style="font-size:13px">
+          Informe o PIN definido na variável <code>APP_ACCESS_PIN</code> da Vercel para sincronizar seus dados do Turso com segurança.
+        </p>
+        <label class="field">
+          <span>Seu PIN / Senha</span>
+          <input type="password" id="inputAppPin" class="input input-lg" placeholder="••••••" autocomplete="current-password" required />
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btnCancelPin" class="btn btn-ghost">Depois</button>
+          <button type="submit" class="btn btn-primary">Desbloquear e Sincronizar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
