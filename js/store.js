@@ -198,7 +198,9 @@ class FinanceStore {
     this.syncStatus = { state: 'local', message: 'Apenas neste aparelho' };
     this.serverProxy = { available: false, configured: false, pinRequired: false };
     this.pushTimer = null;
+    this.pollTimer = null;
     this.isSyncing = false;
+    this.pendingSync = false;
     this.state = this.load();
     this.hydrateFromIDB();
   }
@@ -295,13 +297,43 @@ class FinanceStore {
       this.setSyncStatus('offline', 'Offline • sincroniza ao reconectar');
       return;
     }
+    if (this.isSyncing) {
+      this.pendingSync = true;
+      return;
+    }
     clearTimeout(this.pushTimer);
     this.pushTimer = setTimeout(() => {
       this.syncWithTurso({ silent: true });
-    }, 600);
+    }, 300);
   }
 
-  async syncWithTurso({ silent = false } = {}) {
+  startRealtimeSync(intervalMs = 8000) {
+    this.stopRealtimeSync();
+    if (!this.isTursoConfigured()) return;
+    this.pollTimer = setInterval(() => {
+      const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
+      const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+      if (visible && online && this.isTursoConfigured() && !this.isSyncing) {
+        this.syncWithTurso({ silent: true, background: true });
+      }
+    }, intervalMs);
+  }
+
+  stopRealtimeSync() {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  _fingerprint(txs) {
+    return txs
+      .map((t) => `${t.id}:${t.updatedAt || 0}:${t.deleted ? 1 : 0}`)
+      .sort()
+      .join('|');
+  }
+
+  async syncWithTurso({ silent = false, background = false } = {}) {
     const config = this.getTursoConfig();
     if (!config) {
       this.setSyncStatus('local', 'Apenas neste aparelho');
@@ -311,15 +343,22 @@ class FinanceStore {
       this.setSyncStatus('pin_required', 'Digite o PIN para sincronizar');
       return { ok: false, reason: 'pin_required' };
     }
-    if (this.isSyncing) return { ok: false, reason: 'busy' };
+    if (this.isSyncing) {
+      this.pendingSync = true;
+      return { ok: false, reason: 'busy' };
+    }
 
     this.isSyncing = true;
-    this.setSyncStatus('syncing', 'Sincronizando Turso...');
+    this.pendingSync = false;
+    if (!background) {
+      this.setSyncStatus('syncing', 'Sincronizando...');
+    }
 
     try {
       await ensureTursoSchema(config);
       const remote = await fetchAllFromTurso(config);
 
+      const beforeFp = this._fingerprint(this.state.transactions);
       const remoteMap = new Map(remote.transactions.map((t) => [t.id, t]));
       const localMap = new Map(this.state.transactions.map((t) => [t.id, t]));
 
@@ -356,22 +395,42 @@ class FinanceStore {
         await upsertTransactionsToTurso(config, toPush);
       }
 
+      let settingsChanged = false;
       if (remote.settingsMap?.savingsGoalPct && useRemoteOnly) {
-        this.state.settings.savingsGoalPct = Number(remote.settingsMap.savingsGoalPct.value) || 20;
+        const nextGoal = Number(remote.settingsMap.savingsGoalPct.value) || 20;
+        if (nextGoal !== this.state.settings.savingsGoalPct) {
+          this.state.settings.savingsGoalPct = nextGoal;
+          settingsChanged = true;
+        }
       }
       if (remote.settingsMap?.monthlyExpenseLimit && useRemoteOnly) {
-        this.state.settings.monthlyExpenseLimit = Number(remote.settingsMap.monthlyExpenseLimit.value) || 4500;
+        const nextLimit = Number(remote.settingsMap.monthlyExpenseLimit.value) || 4500;
+        if (nextLimit !== this.state.settings.monthlyExpenseLimit) {
+          this.state.settings.monthlyExpenseLimit = nextLimit;
+          settingsChanged = true;
+        }
       }
-      await upsertSettingsToTurso(config, this.state.settings);
+      if (!background || toPush.length > 0) {
+        await upsertSettingsToTurso(config, this.state.settings);
+      }
 
-      this.state.transactions = Array.from(merged.values());
+      const nextList = Array.from(merged.values());
+      const afterFp = this._fingerprint(nextList);
+      const dataChanged = beforeFp !== afterFp || settingsChanged;
+
+      this.state.transactions = nextList;
       this.state.settings.lastSyncedAt = new Date().toISOString();
-      this.notify({ skipPush: true });
+
+      if (dataChanged) {
+        this.notify({ skipPush: true });
+      } else {
+        this.save();
+      }
 
       const timeStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      const label = config.mode === 'proxy' ? `Vercel + Turso (${timeStr})` : `Turso sincronizado (${timeStr})`;
+      const label = config.mode === 'proxy' ? `Ao vivo • Vercel + Turso (${timeStr})` : `Ao vivo • Turso (${timeStr})`;
       this.setSyncStatus('synced', label);
-      return { ok: true, pushed: toPush.length, total: this.getTransactions().length };
+      return { ok: true, pushed: toPush.length, total: this.getTransactions().length, changed: dataChanged };
     } catch (err) {
       if (err.code === 'PIN_REQUIRED') {
         this.setSyncStatus('pin_required', 'PIN incorreto ou necessário');
@@ -383,6 +442,10 @@ class FinanceStore {
       return { ok: false, error: err.message };
     } finally {
       this.isSyncing = false;
+      if (this.pendingSync) {
+        this.pendingSync = false;
+        this.queueTursoPush();
+      }
     }
   }
 

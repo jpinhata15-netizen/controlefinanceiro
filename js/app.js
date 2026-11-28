@@ -748,7 +748,8 @@ function bindEvents() {
       const res = await store.syncWithTurso();
       if (res.ok) {
         closePinModal();
-        showToast(`Desbloqueado e sincronizado! (${res.total} lançamentos)`);
+        store.startRealtimeSync(8000);
+        showToast(`Desbloqueado e sincronizado ao vivo! (${res.total} lançamentos)`);
       }
     } catch (err) {
       if (err.code === 'PIN_REQUIRED') {
@@ -773,6 +774,7 @@ function bindEvents() {
     try {
       const res = await store.syncWithTurso();
       if (res.ok) {
+        store.startRealtimeSync(8000);
         showToast(`Conectado ao Turso! ${res.total} lançamentos sincronizados.`);
       }
     } catch (err) {
@@ -793,6 +795,7 @@ function bindEvents() {
 
   $('btnDisconnectTurso').addEventListener('click', () => {
     if (confirm('Desconectar o Turso neste aparelho? Seus dados locais continuam salvos aqui.')) {
+      store.stopRealtimeSync();
       store.updateSettings({ tursoUrl: '', tursoToken: '', lastSyncedAt: null }, { skipPush: true });
       store.setSyncStatus('local', 'Apenas neste aparelho');
       showToast('Turso desconectado neste aparelho.');
@@ -801,7 +804,13 @@ function bindEvents() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && store.isTursoConfigured() && navigator.onLine) {
-      store.syncWithTurso({ silent: true });
+      store.syncWithTurso({ silent: true, background: true });
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    if (store.isTursoConfigured() && navigator.onLine) {
+      store.syncWithTurso({ silent: true, background: true });
     }
   });
 
@@ -902,7 +911,8 @@ async function init() {
       store.setSyncStatus('pin_required', 'Digite o PIN para sincronizar');
       openPinModal();
     } else {
-      store.syncWithTurso({ silent: true });
+      await store.syncWithTurso({ silent: true });
+      store.startRealtimeSync(8000);
     }
   }
 

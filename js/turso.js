@@ -32,7 +32,7 @@ function decodeCell(cell) {
 // Detect if running on Vercel with /api/turso configured via Environment Variables
 export async function probeServerProxy() {
   try {
-    const res = await fetch('./api/turso', { method: 'GET', cache: 'no-store' });
+    const res = await fetch('/api/turso', { method: 'GET', cache: 'no-store' });
     if (!res.ok) return { available: false, configured: false, pinRequired: false };
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) return { available: false, configured: false, pinRequired: false };
@@ -62,7 +62,7 @@ export async function tursoPipeline(config, statements) {
   const headers = { 'Content-Type': 'application/json' };
 
   if (config?.mode === 'proxy') {
-    endpoint = './api/turso';
+    endpoint = '/api/turso';
     if (config.pin) headers['X-App-Pin'] = String(config.pin).trim();
   } else {
     endpoint = normalizeTursoUrl(config?.dbUrl);
