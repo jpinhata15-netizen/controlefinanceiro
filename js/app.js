@@ -21,7 +21,7 @@ import {
 import {
   computeAIForecast,
   computeHealthAndTips,
-  runGeminiFinancialAdvisor
+  runFinancialAdvisor
 } from './ai-engine.js';
 import { initPWA, promptInstallApp } from './pwa.js';
 
@@ -683,21 +683,25 @@ function bindEvents() {
   $('simCutRange').addEventListener('input', updateSimulator);
 
   $('btnRunGemini').addEventListener('click', async () => {
-    const apiKey = store.getSettings().geminiApiKey;
+    const settings = store.getSettings();
     const out = $('geminiOutput');
-    if (!apiKey) {
-      out.innerHTML = `<span style="color:var(--amber)">Nenhuma chave Gemini configurada.</span> Vá em <strong>Ajustes &amp; Backup</strong>, cole sua chave da API Google Gemini e tente novamente.`;
-      return;
-    }
     const btn = $('btnRunGemini');
     btn.disabled = true;
     btn.textContent = 'Analisando...';
-    out.textContent = 'Consultando Google Gemini com seu resumo financeiro...';
+    out.textContent = 'Analisando suas entradas, despesas e tendências do mês...';
     try {
       const summary = store.getMonthSummary(selectedMonth);
       const forecast = computeAIForecast(store, selectedMonth);
-      const text = await runGeminiFinancialAdvisor(apiKey, summary, forecast, formatMonthLabel(selectedMonth));
-      out.textContent = text;
+      const health = computeHealthAndTips(store, selectedMonth, forecast);
+      const result = await runFinancialAdvisor({
+        apiKey: settings.geminiApiKey,
+        appPin: settings.appPin,
+        summary,
+        forecast,
+        health,
+        monthLabel: formatMonthLabel(selectedMonth)
+      });
+      out.innerHTML = `<div style="margin-bottom:8px"><span class="kpi-badge ai">${escapeHTML(result.source)}</span></div><div>${escapeHTML(result.text)}</div>`;
     } catch (err) {
       out.innerHTML = `<span style="color:var(--expense)">Erro: ${escapeHTML(err.message)}</span>`;
     } finally {

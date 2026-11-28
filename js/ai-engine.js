@@ -310,17 +310,14 @@ function getCategorySpecificAdvice(catId, amount, save) {
   );
 }
 
-// Optional: Call Google Gemini API directly when user configures an API key
-export async function runGeminiFinancialAdvisor(apiKey, summary, forecast, monthLabel) {
-  if (!apiKey || !apiKey.trim()) {
-    throw new Error('Configure sua chave da API Gemini nas Configurações primeiro.');
-  }
-
+// Build the prompt shared by server proxy (/api/gemini) and direct Gemini call
+function buildAdvisorPrompt(summary, forecast, monthLabel) {
   const topCats = Object.entries(summary.byCategory)
+    .sort((a, b) => b[1] - a[1])
     .map(([id, val]) => `${getCategoryById(id, 'expense').name}: ${formatCurrency(val)}`)
     .join(', ');
 
-  const prompt = `Você é um consultor financeiro pessoal brasileiro objetivo e prático.
+  return `Você é um consultor financeiro pessoal brasileiro objetivo e prático.
 Analise os dados do mês de ${monthLabel}:
 - Entradas totais: ${formatCurrency(summary.totalIncome)}
 - Saídas totais: ${formatCurrency(summary.totalExpense)}
@@ -333,25 +330,88 @@ Responda em português do Brasil, de forma concisa (máximo 180 palavras), com:
 1. Diagnóstico rápido da saúde financeira.
 2. Previsão comentada de riscos para os próximos 30 dias.
 3. 3 ações práticas e numeradas para economizar dinheiro já nesta semana.`;
+}
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.5, maxOutputTokens: 450 }
-    })
-  });
+// Always-available smart offline/local AI report (never fails, zero API key required)
+export function generateSmartLocalReport(summary, forecast, health, monthLabel) {
+  const topCats = Object.entries(summary.byCategory)
+    .map(([id, val]) => ({ name: getCategoryById(id, 'expense').name, val }))
+    .sort((a, b) => b.val - a.val)
+    .slice(0, 3);
 
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Erro na API Gemini (${res.status}): ${errText.slice(0, 140)}`);
+  const savingsRate = summary.totalIncome > 0 ? ((summary.balance / summary.totalIncome) * 100).toFixed(1) : '0.0';
+  const trendText =
+    forecast.trendPct > 1
+      ? `alta de +${forecast.trendPct.toFixed(1)}%/mês`
+      : forecast.trendPct < -1
+      ? `queda de ${forecast.trendPct.toFixed(1)}%/mês`
+      : 'estabilidade';
+
+  const topStr =
+    topCats.length > 0
+      ? topCats.map((c, i) => `${i + 1}) ${c.name} (${formatCurrency(c.val)})`).join(' • ')
+      : 'Nenhuma despesa registrada neste mês ainda.';
+
+  const actions = health.tips
+    .slice(0, 3)
+    .map((t, i) => `${i + 1}. ${t.title}: ${t.detail}`)
+    .join('\n');
+
+  return `1. Diagnóstico de ${monthLabel} (Score ${health.score}/100 — ${health.scoreLabel})
+Entradas de ${formatCurrency(summary.totalIncome)} contra saídas de ${formatCurrency(summary.totalExpense)}, deixando saldo de ${formatCurrency(summary.balance)} (${savingsRate}% da renda). Maiores pesos: ${topStr}
+
+2. Previsão & Riscos para os próximos 30 dias
+Tendência atual de ${trendText}, com projeção de ${formatCurrency(forecast.nextMonthForecast)} para o próximo mês (confiança de ${forecast.confidenceScore}%).${summary.pendingExpense > 0 ? ` Atenção: você ainda possui ${formatCurrency(summary.pendingExpense)} em contas pendentes neste mês.` : ' Todas as contas lançadas neste mês estão quitadas.'}
+
+3. Plano de Ação (Economia estimada: ~${formatCurrency(health.totalPotentialMonthly)}/mês)
+${actions}`;
+}
+
+// Smart runner: tries Vercel /api/gemini -> user's local Gemini key -> instant local AI report
+export async function runFinancialAdvisor({ apiKey, appPin, summary, forecast, health, monthLabel }) {
+  const prompt = buildAdvisorPrompt(summary, forecast, monthLabel);
+
+  // 1. Try Vercel Server Proxy (/api/gemini) first (keeps GEMINI_API_KEY hidden on server)
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (appPin) headers['X-App-Pin'] = String(appPin).trim();
+    const res = await fetch('/api/gemini', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ prompt })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.text) return { text: data.text, source: 'Google Gemini (Vercel)' };
+    }
+  } catch {
+    // Running locally or /api/gemini not configured — continue to next fallback
   }
 
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error('A API Gemini não retornou texto na resposta.');
-  return text;
+  // 2. Try user's local Gemini API key if provided in Settings
+  if (apiKey && apiKey.trim()) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.5, maxOutputTokens: 500 }
+      })
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Erro na API Gemini (${res.status}): ${errText.slice(0, 140)}`);
+    }
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (text) return { text, source: 'Google Gemini' };
+  }
+
+  // 3. Instant Smart Local AI Report (works 100% offline, zero key required)
+  return {
+    text: generateSmartLocalReport(summary, forecast, health, monthLabel),
+    source: 'Motor IA Local'
+  };
 }
 
