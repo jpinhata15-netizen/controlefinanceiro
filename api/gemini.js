@@ -1,7 +1,7 @@
 // Vercel Serverless Proxy for Google Gemini (fast response with thinkingBudget: 0 + timeout)
 import crypto from 'node:crypto';
 
-const MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
+const MODELS = ['gemini-2.5-flash-lite', 'gemini-flash-latest', 'gemini-2.0-flash'];
 
 function safeCompare(a, b) {
   const bufA = Buffer.from(String(a || ''));
@@ -63,7 +63,7 @@ export default async function handler(req, res) {
       const upstream = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(7500),
+        signal: AbortSignal.timeout(15000),
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig
@@ -88,7 +88,7 @@ export default async function handler(req, res) {
 
     return res.status(lastStatus).json({ error: `Gemini: ${lastError}` });
   } catch (err) {
-    const msg = err.name === 'TimeoutError' ? 'Tempo limite excedido (7.5s).' : err.message;
+    const msg = err.name === 'TimeoutError' ? 'Tempo limite excedido (15s).' : err.message;
     return res.status(504).json({ error: `Erro ao consultar Gemini: ${msg}` });
   }
 }
