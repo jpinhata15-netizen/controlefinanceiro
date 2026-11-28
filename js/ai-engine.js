@@ -372,6 +372,7 @@ export async function runFinancialAdvisor({ apiKey, appPin, summary, forecast, h
   const prompt = buildAdvisorPrompt(summary, forecast, monthLabel);
 
   // 1. Try Vercel Server Proxy (/api/gemini) first (keeps GEMINI_API_KEY hidden on server)
+  let serverNote = '';
   try {
     const headers = { 'Content-Type': 'application/json' };
     if (appPin) headers['X-App-Pin'] = String(appPin).trim();
@@ -380,12 +381,14 @@ export async function runFinancialAdvisor({ apiKey, appPin, summary, forecast, h
       headers,
       body: JSON.stringify({ prompt })
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.text) return { text: data.text, source: 'Google Gemini (Vercel)' };
+    const ct = res.headers.get('content-type') || '';
+    const data = ct.includes('application/json') ? await res.json().catch(() => null) : null;
+    if (res.ok && data?.text) {
+      return { text: data.text, source: `Google Gemini (${data.model || 'Vercel'})` };
     }
+    if (data?.error) serverNote = data.error;
   } catch {
-    // Running locally or /api/gemini not configured — continue to next fallback
+    // Running locally — continue to next fallback
   }
 
   // 2. Try user's local Gemini API key if provided in Settings
@@ -411,7 +414,8 @@ export async function runFinancialAdvisor({ apiKey, appPin, summary, forecast, h
   // 3. Instant Smart Local AI Report (works 100% offline, zero key required)
   return {
     text: generateSmartLocalReport(summary, forecast, health, monthLabel),
-    source: 'Motor IA Local'
+    source: 'Motor IA Local',
+    note: serverNote
   };
 }
 
