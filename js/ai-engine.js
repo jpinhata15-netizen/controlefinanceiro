@@ -379,6 +379,7 @@ export async function runFinancialAdvisor({ apiKey, appPin, summary, forecast, h
     const res = await fetch('/api/gemini', {
       method: 'POST',
       headers,
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(9500) : undefined,
       body: JSON.stringify({ prompt })
     });
     const ct = res.headers.get('content-type') || '';

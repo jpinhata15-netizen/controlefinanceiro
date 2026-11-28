@@ -1,7 +1,7 @@
-// Vercel Serverless Proxy for Google Gemini (keeps GEMINI_API_KEY strictly on server)
+// Vercel Serverless Proxy for Google Gemini (fast response with thinkingBudget: 0 + timeout)
 import crypto from 'node:crypto';
 
-const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest'];
+const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
 
 function safeCompare(a, b) {
   const bufA = Buffer.from(String(a || ''));
@@ -51,12 +51,22 @@ export default async function handler(req, res) {
 
     for (const model of MODELS) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const generationConfig = {
+        temperature: 0.4,
+        maxOutputTokens: 450
+      };
+      // Disable internal thinking on 2.5 models so response returns in ~1-2s instead of 10s+
+      if (model.startsWith('gemini-2.5')) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+
       const upstream = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(7500),
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.5, maxOutputTokens: 500 }
+          generationConfig
         })
       });
 
@@ -70,8 +80,7 @@ export default async function handler(req, res) {
         lastStatus = upstream.status;
         const errJson = await upstream.json().catch(() => null);
         lastError = errJson?.error?.message || `HTTP ${upstream.status}`;
-        // Don't retry other models if the API key itself is invalid (400/401/403)
-        if ([400, 401, 403].includes(upstream.status) && !/model/i.test(lastError)) {
+        if ([400, 401, 403, 429].includes(upstream.status) && !/model/i.test(lastError)) {
           break;
         }
       }
@@ -79,6 +88,7 @@ export default async function handler(req, res) {
 
     return res.status(lastStatus).json({ error: `Gemini: ${lastError}` });
   } catch (err) {
-    return res.status(502).json({ error: `Erro ao consultar Gemini: ${err.message}` });
+    const msg = err.name === 'TimeoutError' ? 'Tempo limite excedido (7.5s).' : err.message;
+    return res.status(504).json({ error: `Erro ao consultar Gemini: ${msg}` });
   }
 }
