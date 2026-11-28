@@ -701,10 +701,13 @@ function bindEvents() {
         health,
         monthLabel: formatMonthLabel(selectedMonth)
       });
+      const formattedText = escapeHTML(result.text)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/^\s*[\*\-]\s+/gm, '• ');
       const noteHtml = result.note
         ? `<div class="muted" style="font-size:11.5px;margin-top:10px;border-top:1px solid var(--border);padding-top:8px">Info Gemini: ${escapeHTML(result.note)}</div>`
         : '';
-      out.innerHTML = `<div style="margin-bottom:8px"><span class="kpi-badge ai">${escapeHTML(result.source)}</span></div><div>${escapeHTML(result.text)}</div>${noteHtml}`;
+      out.innerHTML = `<div style="margin-bottom:8px"><span class="kpi-badge ai">${escapeHTML(result.source)}</span></div><div>${formattedText}</div>${noteHtml}`;
     } catch (err) {
       out.innerHTML = `<span style="color:var(--expense)">Erro: ${escapeHTML(err.message)}</span>`;
     } finally {

@@ -1,7 +1,7 @@
 // Vercel Serverless Proxy for Google Gemini (fast response with thinkingBudget: 0 + timeout)
 import crypto from 'node:crypto';
 
-const MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
 
 function safeCompare(a, b) {
   const bufA = Buffer.from(String(a || ''));
@@ -53,10 +53,10 @@ export default async function handler(req, res) {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const generationConfig = {
         temperature: 0.4,
-        maxOutputTokens: 450
+        maxOutputTokens: 1200
       };
-      // Disable internal thinking on 2.5 models so response returns in ~1-2s instead of 10s+
-      if (model.startsWith('gemini-2.5')) {
+      // Disable internal thinking on 2.5 / flash-latest so response is fast (~1-2s) and never truncated
+      if (model.startsWith('gemini-2.5') || model === 'gemini-flash-latest') {
         generationConfig.thinkingConfig = { thinkingBudget: 0 };
       }
 
